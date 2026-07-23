@@ -104,6 +104,9 @@ console.log(user.phone); // ❌ Compile error — caught before production
 
 ```
 typesafeagent/
+├── SourceGenerator/
+│   ├── TypeSafeAgentRpc.SourceGenerator.csproj ← Roslyn Incremental Generator project
+│   └── TypeSafeAgentSourceGenerator.cs         ← Compile-time AST scanner & code generator
 ├── poc/
 │   ├── backend/
 │   │   ├── TypeSafeAgentRpc.csproj     ← ASP.NET Core .NET 8 Web SDK project
@@ -114,17 +117,19 @@ typesafeagent/
 │   │   ├── Models/
 │   │   │   └── AgentModels.cs          ← DTOs + AgentEvent union (inc. SecurityWarning)
 │   │   ├── Services/
-│   │   │   ├── UserService.cs          ← ★ Part 1: C# tool definitions (Get, Deactivate, Create)
-│   │   │   └── ToolRegistryService.cs  ← Reflection engine & RBAC guardrail execution
+│   │   │   ├── UserService.cs          ← ★ C# tool definitions (Get, Deactivate, Create)
+│   │   │   ├── ToolRegistryService.cs  ← Reflection engine & RBAC guardrail execution
+│   │   │   ├── AgentSessionManager.cs  ← Stateful conversation memory store (threadId)
+│   │   │   └── MeaiChatClientFactory.cs← Microsoft.Extensions.AI pipeline factory
 │   │   └── Hubs/
 │   │       └── AgentHub.cs             ← SignalR streaming hub & security interceptor
 │   └── frontend/
 │       ├── types/
-│       │   └── agent-types.ts          ← ★ Part 2: TypeScript mirror (inc. SecurityWarning)
+│       │   └── agent-types.ts          ← ★ TypeScript mirror (inc. SecurityWarning)
 │       ├── hooks/
-│       │   └── useAgent.ts             ← ★ Part 3: React hook with RBAC warning handler
+│       │   └── useAgent.ts             ← ★ React hook with performance metrics & RBAC handler
 │       └── components/
-│           └── AgentDashboard.tsx      ← Dashboard with interactive RBAC role simulator
+│           └── AgentDashboard.tsx      ← Enterprise dashboard with TTFB metrics & RBAC simulator
 └── README.md
 ```
 
@@ -167,6 +172,8 @@ const {
   connectionStatus,   // "idle" | "connecting" | "connected" | "reconnecting" | "disconnected" | "error"
   lastEventKind,      // AgentEventKind | null
   totalTokens,        // number | null — from StreamCompleted event
+  metrics,            // { ttfbMs, totalDurationMs, tokensPerSec } — performance stats
+  rawEventLogs,       // AgentEvent[] — raw SignalR event payload log
   error,              // string | null
 
   // Actions
@@ -186,13 +193,13 @@ const {
 
 ## Roadmap
 
-- [x] **Step 3**: Source Generator (simulated in PoC)
+- [x] **Step 1**: Roslyn Source Generator implementation (`SourceGenerator/TypeSafeAgentSourceGenerator.cs`)
+- [x] **Step 2**: `Microsoft.Extensions.AI` + `AIFunctionFactory` pipeline integration (`MeaiChatClientFactory.cs`)
+- [x] **Step 3**: Source Generator TypeScript mirror (`agent-types.ts`)
+- [x] **Step 5**: Stateful session/thread memory management (`AgentSessionManager.cs`)
 - [x] **Step 6**: RBAC tool-level enforcement middleware & pre-execution guardrails
-- [x] **Step 7**: React Hooks with full TypeScript strictness & RBAC warning handling
-- [ ] **Step 1**: Actual Roslyn Source Generator implementation
-- [ ] **Step 2**: `Microsoft.Extensions.AI` + `AIFunctionFactory` integration
+- [x] **Step 7**: React Hooks with full TypeScript strictness, metrics, & RBAC warning handling
 - [ ] **Step 4**: MessagePack serialization for SignalR
-- [ ] **Step 5**: Session/Thread management with Redis
 - [ ] **Step 8**: Agent Playground UI (Swagger for Agents)
 - [ ] **Step 9**: NPM package `@typesafe-agent-rpc/react`
 
