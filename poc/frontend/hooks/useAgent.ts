@@ -7,7 +7,8 @@
 //   2. Bidirectional cancellation — browser AbortController ↔ C# CancellationToken
 //   3. Transparent reconnection — SignalR handles WebSocket → SSE → Long-Poll
 //   4. Security Guardrails — handles SecurityWarning RBAC blocks seamlessly
-//   5. DX first — minimal surface area for consumers, maximal type inference
+//   5. Performance Metrics — tracks TTFB, Total Duration, and Tokens per Second
+//   6. Stateful Thread Context — maintains threadId across multi-turn turns
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -15,10 +16,6 @@ import type {
   AgentEvent,
   AgentEventKind,
 } from "../types/agent-types";
-
-// ────────────────────────────────────────────────────────────
-// § 1. Public API types for the hook
-// ────────────────────────────────────────────────────────────
 
 export type ConnectionStatus =
   | "idle"
@@ -28,14 +25,22 @@ export type ConnectionStatus =
   | "disconnected"
   | "error";
 
+export interface StreamMetricsState {
+  ttfbMs: number | null;
+  totalDurationMs: number | null;
+  tokensPerSec: number | null;
+}
+
 export interface AgentHookState {
   currentStreamText: string;
   activeToolCalls: Map<string, ActiveToolCall>;
   lastEventKind: AgentEventKind | null;
   isStreaming: boolean;
   totalTokens: number | null;
+  metrics: StreamMetricsState;
   error: string | null;
   connectionStatus: ConnectionStatus;
+  rawEventLogs: AgentEvent[];
 }
 
 export interface UseAgentOptions {
@@ -52,10 +57,6 @@ export interface UseAgentReturn extends AgentHookState {
   reset: () => void;
 }
 
-// ────────────────────────────────────────────────────────────
-// § 2. Initial state factory
-// ────────────────────────────────────────────────────────────
-
 function makeInitialState(): AgentHookState {
   return {
     currentStreamText: "",
@@ -63,20 +64,26 @@ function makeInitialState(): AgentHookState {
     lastEventKind:     null,
     isStreaming:       false,
     totalTokens:       null,
+    metrics:           { ttfbMs: null, totalDurationMs: null, tokensPerSec: null },
     error:             null,
     connectionStatus:  "idle",
+    rawEventLogs:      [],
   };
 }
 
-// ────────────────────────────────────────────────────────────
-// § 3. Pure Event Reducer (with Security Warning Support)
-// ────────────────────────────────────────────────────────────
-
 function applyEvent(
   prev: AgentHookState,
-  event: AgentEvent
+  event: AgentEvent,
+  startTimeMs: number
 ): AgentHookState {
   const toolCalls = new Map(prev.activeToolCalls);
+  const now = performance.now();
+  const rawLogs = [...prev.rawEventLogs, event];
+
+  let ttfb = prev.metrics.ttfbMs;
+  if (ttfb === null && (event.kind === "TextChunk" || event.kind === "ToolCallStarted")) {
+    ttfb = Math.round(now - startTimeMs);
+  }
 
   switch (event.kind) {
     case "TextChunk":
@@ -84,6 +91,8 @@ function applyEvent(
         ...prev,
         currentStreamText: prev.currentStreamText + event.delta,
         lastEventKind:     event.kind,
+        rawEventLogs:      rawLogs,
+        metrics:           { ...prev.metrics, ttfbMs: ttfb },
       };
 
     case "ToolCallStarted":
@@ -93,7 +102,7 @@ function applyEvent(
         argsJson: event.argsJson,
         status:   "pending",
       });
-      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind };
+      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind, rawEventLogs: rawLogs, metrics: { ...prev.metrics, ttfbMs: ttfb } };
 
     case "ToolCallCompleted": {
       const existing = toolCalls.get(event.callId);
@@ -105,7 +114,7 @@ function applyEvent(
           durationMs: event.durationMs,
         });
       }
-      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind };
+      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind, rawEventLogs: rawLogs };
     }
 
     case "ToolCallFailed": {
@@ -117,7 +126,7 @@ function applyEvent(
           errorMessage: event.errorMessage,
         });
       }
-      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind };
+      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind, rawEventLogs: rawLogs };
     }
 
     case "SecurityWarning": {
@@ -130,16 +139,28 @@ function applyEvent(
           requiredRole: event.requiredRole,
         });
       }
-      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind };
+      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind, rawEventLogs: rawLogs };
     }
 
-    case "StreamCompleted":
+    case "StreamCompleted": {
+      const totalDurationMs = event.totalDurationMs;
+      const tokensPerSec = totalDurationMs > 0
+        ? Math.round((event.totalTokens / (totalDurationMs / 1000)) * 10) / 10
+        : 0;
+
       return {
         ...prev,
         isStreaming:   false,
         totalTokens:   event.totalTokens,
         lastEventKind: event.kind,
+        rawEventLogs:  rawLogs,
+        metrics: {
+          ttfbMs: ttfb ?? Math.round(now - startTimeMs),
+          totalDurationMs: totalDurationMs,
+          tokensPerSec: tokensPerSec,
+        },
       };
+    }
 
     case "Error":
       return {
@@ -147,13 +168,10 @@ function applyEvent(
         isStreaming:   false,
         error:         event.message,
         lastEventKind: event.kind,
+        rawEventLogs:  rawLogs,
       };
   }
 }
-
-// ────────────────────────────────────────────────────────────
-// § 4. The Hook Implementation
-// ────────────────────────────────────────────────────────────
 
 export function useAgent({
   hubUrl,
@@ -165,8 +183,9 @@ export function useAgent({
 
   const [state, setState] = useState<AgentHookState>(makeInitialState);
 
-  const connectionRef   = useRef<import("@microsoft/signalr").HubConnection | null>(null);
-  const abortRef        = useRef<AbortController | null>(null);
+  const connectionRef  = useRef<import("@microsoft/signalr").HubConnection | null>(null);
+  const abortRef       = useRef<AbortController | null>(null);
+  const startTimeRef   = useRef<number>(0);
 
   const ensureConnection = useCallback(async () => {
     if (
@@ -205,8 +224,10 @@ export function useAgent({
   }, [hubUrl, accessTokenFactory]);
 
   const sendMessage = useCallback(
-    (prompt: string, threadId = crypto.randomUUID()): boolean => {
+    (prompt: string, threadId = "default-session"): boolean => {
       if (state.isStreaming) return false;
+
+      startTimeRef.current = performance.now();
 
       setState(s => ({
         ...s,
@@ -215,6 +236,8 @@ export function useAgent({
         error:             null,
         lastEventKind:     null,
         totalTokens:       null,
+        rawEventLogs:      [],
+        metrics:           { ttfbMs: null, totalDurationMs: null, tokensPerSec: null },
       }));
 
       const abortController = new AbortController();
@@ -230,7 +253,7 @@ export function useAgent({
             prompt
           ).subscribe({
             next: (event) => {
-              setState(s => applyEvent(s, event));
+              setState(s => applyEvent(s, event, startTimeRef.current));
 
               if (event.kind === "StreamCompleted") {
                 onCompleted?.(event.totalTokens, event.totalDurationMs);

@@ -6,27 +6,27 @@ using TypeSafeAgentRpc.Services;
 
 namespace TypeSafeAgentRpc.Hubs;
 
-// ─── SignalR Hub (Transport & Security Layer) ─────────────────────────────
+// ─── SignalR Hub (Enterprise Transport & Security Layer) ───────────────────
 //
-// Key features:
+// Highlights:
 //   • [Authorize] at class level → validates JWT before socket handshake
 //   • SignalR Query String Token Extraction via ASP.NET Core JWT Middleware
-//   • Strict Tool-Level RBAC Guardrail Interception via ToolRegistryService
 //   • Native IAsyncEnumerable streaming with bidirectional cancellation
+//   • Multi-turn session memory hydration via AgentSessionManager & MeaiChatClientFactory
 
 [Authorize]
 public sealed class AgentHub : Hub
 {
-    private readonly ToolRegistryService _toolRegistry;
+    private readonly MeaiChatClientFactory _meaiFactory;
 
-    public AgentHub(ToolRegistryService toolRegistry)
+    public AgentHub(MeaiChatClientFactory meaiFactory)
     {
-        _toolRegistry = toolRegistry;
+        _meaiFactory = meaiFactory;
     }
 
     /// <summary>
-    /// Initiates a streaming agent run.
-    /// Emits typed AgentEvents over SignalR WebSockets/SSE.
+    /// Initiates a streaming agent run over SignalR WebSockets/SSE.
+    /// Supports multi-turn memory recall, RBAC tool guardrails, and real-time event streaming.
     /// </summary>
     public async IAsyncEnumerable<AgentEvent> RunAgent(
         string threadId,
@@ -46,111 +46,10 @@ public sealed class AgentHub : Hub
             yield break;
         }
 
-        var currentUser = Context.User;
-        string userName = currentUser?.Identity?.Name ?? "Anonymous User";
-        yield return new AgentEvent.TextChunk($"[Agent] Processing prompt for {userName}: \"{prompt}\"\n");
-
-        // ── 2. Intent Analysis & Dynamic Tool Routing ─────────────────────
-        string lowerPrompt = prompt.ToLowerInvariant();
-
-        if (lowerPrompt.Contains("deactivate") || lowerPrompt.Contains("delete"))
+        // Delegate execution to the MEAI pipeline factory
+        await foreach (var agentEvent in _meaiFactory.StreamAgentTurnAsync(threadId, prompt, Context.User, ct))
         {
-            const string callId = "call_deactivate_001";
-            const string toolName = nameof(UserService.DeactivateUser);
-            const string argsJson = """{"id":1,"reason":"Requested via agent prompt"}""";
-
-            yield return new AgentEvent.ToolCallStarted(callId, toolName, argsJson);
-            await Task.Delay(200, ct);
-
-            var exec = await _toolRegistry.ExecuteToolAsync(toolName, argsJson, currentUser, ct);
-            if (exec.IsSecurityViolation)
-            {
-                yield return new AgentEvent.SecurityWarning(
-                    callId,
-                    toolName,
-                    exec.RequiredRole ?? "Admin",
-                    exec.ErrorMessage ?? "Access Denied");
-            }
-            else if (exec.Success)
-            {
-                yield return new AgentEvent.ToolCallCompleted(callId, toolName, exec.ResultJson ?? "{}", exec.DurationMs);
-                yield return new AgentEvent.TextChunk($"\n[Agent Response] User #1 deactivation completed successfully.");
-            }
-            else
-            {
-                yield return new AgentEvent.ToolCallFailed(callId, toolName, exec.ErrorMessage ?? "Unknown Error");
-            }
+            yield return agentEvent;
         }
-        else if (lowerPrompt.Contains("create") || lowerPrompt.Contains("add user"))
-        {
-            const string callId = "call_create_002";
-            const string toolName = nameof(UserService.CreateUser);
-            const string argsJson = """{"name":"David Kim","email":"david@example.com","role":"User"}""";
-
-            yield return new AgentEvent.ToolCallStarted(callId, toolName, argsJson);
-            await Task.Delay(200, ct);
-
-            var exec = await _toolRegistry.ExecuteToolAsync(toolName, argsJson, currentUser, ct);
-            if (exec.IsSecurityViolation)
-            {
-                yield return new AgentEvent.SecurityWarning(
-                    callId,
-                    toolName,
-                    exec.RequiredRole ?? "Admin",
-                    exec.ErrorMessage ?? "Access Denied");
-            }
-            else if (exec.Success)
-            {
-                yield return new AgentEvent.ToolCallCompleted(callId, toolName, exec.ResultJson ?? "{}", exec.DurationMs);
-                yield return new AgentEvent.TextChunk($"\n[Agent Response] New user created successfully.");
-            }
-            else
-            {
-                yield return new AgentEvent.ToolCallFailed(callId, toolName, exec.ErrorMessage ?? "Unknown Error");
-            }
-        }
-        else
-        {
-            // Default query: GetUser
-            const string callId = "call_get_003";
-            const string toolName = nameof(UserService.GetUser);
-            const string argsJson = """{"id":1}""";
-
-            yield return new AgentEvent.ToolCallStarted(callId, toolName, argsJson);
-            await Task.Delay(150, ct);
-
-            var exec = await _toolRegistry.ExecuteToolAsync(toolName, argsJson, currentUser, ct);
-            if (exec.IsSecurityViolation)
-            {
-                yield return new AgentEvent.SecurityWarning(
-                    callId,
-                    toolName,
-                    exec.RequiredRole ?? "Admin",
-                    exec.ErrorMessage ?? "Access Denied");
-            }
-            else if (exec.Success)
-            {
-                yield return new AgentEvent.ToolCallCompleted(callId, toolName, exec.ResultJson ?? "{}", exec.DurationMs);
-            }
-            else
-            {
-                yield return new AgentEvent.ToolCallFailed(callId, toolName, exec.ErrorMessage ?? "Unknown Error");
-            }
-
-            // Stream text response
-            var words = "\n[Agent Response] User Alice Nguyen (alice@example.com) is currently Active in the system.".Split(' ');
-            foreach (var word in words)
-            {
-                ct.ThrowIfCancellationRequested();
-                await Task.Delay(50, ct);
-                yield return new AgentEvent.TextChunk(word + " ");
-            }
-        }
-
-        // ── 3. Stream Completion ──────────────────────────────────────────
-        yield return new AgentEvent.StreamCompleted(
-            TotalTokens: 58,
-            TotalDurationMs: 650
-        );
     }
 }

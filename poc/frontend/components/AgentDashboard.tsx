@@ -2,21 +2,18 @@
 
 // ─── AgentDashboard.tsx ───────────────────────────────────────────────────
 //
-// Interactive Dashboard for TypeSafeAgentRpc PoC
+// Enterprise Dashboard for TypeSafeAgentRpc
 // Highlights:
 //   • End-to-End Type Safety (zero `any` casting, parseToolResult helper)
 //   • Real-Time Tool-Level RBAC Guardrail Interception
-//   • Live Role Switcher (User vs Admin) & Mock JWT Auth Generator
-//   • Quick Preset Prompts for interactive testing
+//   • Live Performance Metrics (TTFB, Tokens/sec, Latency)
+//   • Multi-Turn Conversation Thread Memory
+//   • Raw Event Inspector for Deep SignalR Protocol Debugging
 
 import React, { useState } from "react";
 import { useAgent } from "../hooks/useAgent";
 import type { ActiveToolCall } from "../types/agent-types";
 import { parseToolResult } from "../types/agent-types";
-
-// ────────────────────────────────────────────────────────────
-// § 0. Mock JWT Token Generator for Demo Purpose
-// ────────────────────────────────────────────────────────────
 
 function generateMockJwt(role: "User" | "Admin"): string {
   const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -28,14 +25,9 @@ function generateMockJwt(role: "User" | "Admin"): string {
       exp: Math.floor(Date.now() / 1000) + 3600,
     })
   );
-  // Demo mock signature (matches Program.cs secret key validation in demo mode)
   const signature = "demo_sig";
   return `${header}.${payload}.${signature}`;
 }
-
-// ────────────────────────────────────────────────────────────
-// § 1. Sub-components (ToolCallCard)
-// ────────────────────────────────────────────────────────────
 
 interface ToolCallCardProps {
   call: ActiveToolCall;
@@ -50,7 +42,6 @@ const STATUS_COLORS: Record<ActiveToolCall["status"], string> = {
 
 function ToolCallCard({ call }: ToolCallCardProps) {
   const colorClass = STATUS_COLORS[call.status];
-
   let resultDisplay: React.ReactNode = null;
 
   if (call.status === "completed" && call.resultJson) {
@@ -91,7 +82,6 @@ function ToolCallCard({ call }: ToolCallCardProps) {
 
   return (
     <div className={`rounded-xl border p-4 mb-3 ${colorClass} transition-all duration-300 backdrop-blur-md`}>
-      {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <span className="text-lg">
@@ -113,7 +103,6 @@ function ToolCallCard({ call }: ToolCallCardProps) {
         </div>
       </div>
 
-      {/* Security Warning Banner */}
       {call.status === "security_blocked" && (
         <div className="mt-2 p-3 bg-orange-950/60 border border-orange-500/50 rounded-lg text-xs text-orange-200 space-y-1">
           <div className="font-semibold flex items-center gap-1.5 text-orange-300">
@@ -124,7 +113,6 @@ function ToolCallCard({ call }: ToolCallCardProps) {
         </div>
       )}
 
-      {/* Args Accordion */}
       <details className="text-xs mt-2">
         <summary className="cursor-pointer text-slate-400 hover:text-slate-200 transition font-mono">
           🔍 Inspect Tool Arguments (argsJson)
@@ -134,10 +122,8 @@ function ToolCallCard({ call }: ToolCallCardProps) {
         </pre>
       </details>
 
-      {/* Typed result display */}
       {resultDisplay}
 
-      {/* Standard Error */}
       {call.status === "failed" && call.errorMessage && (
         <p className="text-xs text-rose-400 mt-2 font-mono bg-rose-950/40 p-2 rounded border border-rose-900/50">
           {call.errorMessage}
@@ -146,10 +132,6 @@ function ToolCallCard({ call }: ToolCallCardProps) {
     </div>
   );
 }
-
-// ────────────────────────────────────────────────────────────
-// § 2. Connection status indicator
-// ────────────────────────────────────────────────────────────
 
 type ConnectionStatus = ReturnType<typeof useAgent>["connectionStatus"];
 
@@ -162,19 +144,18 @@ const CONNECTION_DOT: Record<ConnectionStatus, string> = {
   error:         "bg-rose-600 animate-pulse",
 };
 
-// ────────────────────────────────────────────────────────────
-// § 3. Main Dashboard Component
-// ────────────────────────────────────────────────────────────
-
 export default function AgentDashboard() {
   const [prompt, setPrompt] = useState("");
   const [userRole, setUserRole] = useState<"User" | "Admin">("User");
+  const [threadId] = useState(() => "session-" + Math.floor(Math.random() * 10000));
 
   const {
     currentStreamText,
     activeToolCalls,
     isStreaming,
     totalTokens,
+    metrics,
+    rawEventLogs,
     error,
     connectionStatus,
     lastEventKind,
@@ -195,7 +176,7 @@ export default function AgentDashboard() {
   function handleSend(customPrompt?: string) {
     const textToSend = customPrompt ?? prompt;
     if (!textToSend.trim()) return;
-    const sent = sendMessage(textToSend);
+    const sent = sendMessage(textToSend, threadId);
     if (sent && !customPrompt) setPrompt("");
   }
 
@@ -212,19 +193,46 @@ export default function AgentDashboard() {
                 TypeSafeAgentRpc
               </h1>
             </div>
-            <p className="text-slate-400 text-xs mt-1">
-              End-to-End Type-Safe Agent RPC with Tool-Level RBAC Guardrails
+            <p className="text-slate-400 text-xs mt-1 font-mono">
+              Thread Session ID: <code className="text-violet-300">{threadId}</code>
             </p>
           </div>
 
           <div className="flex items-center gap-4">
-            {/* Status Indicator */}
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800">
               <span className={`w-2.5 h-2.5 rounded-full ${CONNECTION_DOT[connectionStatus]}`} />
               <span className="text-xs font-mono text-slate-300 capitalize">{connectionStatus}</span>
             </div>
           </div>
         </header>
+
+        {/* ── Performance Metrics Bar ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">TTFB</span>
+            <span className="text-sm font-mono font-bold text-cyan-400">
+              {metrics.ttfbMs !== null ? `${metrics.ttfbMs}ms` : "—"}
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Total Tokens</span>
+            <span className="text-sm font-mono font-bold text-violet-400">
+              {totalTokens !== null ? totalTokens : "—"}
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Tokens / Sec</span>
+            <span className="text-sm font-mono font-bold text-emerald-400">
+              {metrics.tokensPerSec !== null ? metrics.tokensPerSec : "—"}
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Duration</span>
+            <span className="text-sm font-mono font-bold text-amber-400">
+              {metrics.totalDurationMs !== null ? `${metrics.totalDurationMs}ms` : "—"}
+            </span>
+          </div>
+        </div>
 
         {/* ── RBAC Security Testing Panel ── */}
         <section className="p-4 rounded-xl bg-slate-900/80 border border-violet-900/40 space-y-3">
@@ -238,7 +246,6 @@ export default function AgentDashboard() {
               </p>
             </div>
 
-            {/* Toggle Buttons */}
             <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
               <button
                 onClick={() => setUserRole("User")}
@@ -264,7 +271,7 @@ export default function AgentDashboard() {
           </div>
         </section>
 
-        {/* ── Quick Preset Buttons ── */}
+        {/* ── Quick Presets ── */}
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="text-slate-500 font-semibold self-center mr-1">Presets:</span>
           <button
@@ -272,7 +279,14 @@ export default function AgentDashboard() {
             disabled={isStreaming}
             className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white transition disabled:opacity-40"
           >
-            👤 Get User 1 (Public Tool)
+            👤 Get User 1
+          </button>
+          <button
+            onClick={() => handleSend("What is my name and role?")}
+            disabled={isStreaming}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 border border-cyan-900/50 hover:border-cyan-700 text-cyan-200 transition disabled:opacity-40"
+          >
+            🧠 Multi-Turn Memory Recall
           </button>
           <button
             onClick={() => handleSend("Deactivate user 1 account due to policy violation")}
@@ -298,7 +312,7 @@ export default function AgentDashboard() {
             onChange={e => setPrompt(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !e.shiftKey && handleSend()}
             disabled={isStreaming}
-            placeholder="Ask the agent... (e.g. 'Deactivate user 1' or 'Get user details')"
+            placeholder="Ask the agent... (e.g. 'Deactivate user 1' or 'What is my name?')"
             className="flex-1 rounded-xl bg-slate-900 border border-slate-800 px-4 py-3.5 text-sm text-slate-100
                        focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:opacity-40
                        placeholder-slate-500 transition shadow-inner font-sans"
@@ -334,7 +348,7 @@ export default function AgentDashboard() {
           </button>
         </div>
 
-        {/* ── Active Tool Calls Section ── */}
+        {/* ── Active Tool Executions ── */}
         {toolCallList.length > 0 && (
           <section className="space-y-3">
             <div className="flex items-center justify-between">
@@ -348,7 +362,7 @@ export default function AgentDashboard() {
               </div>
               {lastEventKind && (
                 <span className="text-xs text-violet-400 font-mono">
-                  last event: {lastEventKind}
+                  last: {lastEventKind}
                 </span>
               )}
             </div>
@@ -358,18 +372,13 @@ export default function AgentDashboard() {
           </section>
         )}
 
-        {/* ── Text Stream Output ── */}
+        {/* ── Stream Text Output ── */}
         {(currentStreamText || isStreaming) && (
           <section className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-xl backdrop-blur-xl">
             <div className="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-3">
               <span className="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
-                <span>🤖</span> Agent Reasoning & Response Stream
+                <span>🤖</span> Agent Response Stream
               </span>
-              {totalTokens !== null && (
-                <span className="text-xs font-mono text-slate-400 bg-slate-950 px-2 py-1 rounded border border-slate-800">
-                  {totalTokens} tokens
-                </span>
-              )}
             </div>
             <p className="text-slate-200 text-sm leading-relaxed whitespace-pre-wrap font-sans">
               {currentStreamText}
@@ -378,6 +387,18 @@ export default function AgentDashboard() {
               )}
             </p>
           </section>
+        )}
+
+        {/* ── SignalR Raw Protocol Event Inspector ── */}
+        {rawEventLogs.length > 0 && (
+          <details className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs">
+            <summary className="cursor-pointer text-slate-400 hover:text-slate-200 font-mono font-semibold flex items-center gap-2">
+              <span>📡</span> Inspect Raw SignalR Protocol Event Stream ({rawEventLogs.length} events)
+            </summary>
+            <pre className="mt-3 p-3 bg-black/80 rounded-lg overflow-x-auto text-emerald-400 font-mono text-[11px] max-h-60">
+              {JSON.stringify(rawEventLogs, null, 2)}
+            </pre>
+          </details>
         )}
 
         {/* ── System Error ── */}
@@ -391,9 +412,9 @@ export default function AgentDashboard() {
         {!currentStreamText && toolCallList.length === 0 && !error && (
           <div className="text-center py-16 text-slate-500 rounded-2xl border border-dashed border-slate-800 bg-slate-900/30">
             <div className="text-5xl mb-3">🤖</div>
-            <p className="text-sm font-medium text-slate-400">Agent is ready for your instructions.</p>
+            <p className="text-sm font-medium text-slate-400">Agent is ready for multi-turn commands.</p>
             <p className="text-xs mt-1 text-slate-600">
-              Type a prompt or click one of the quick preset buttons above to test tool calling & RBAC guardrails.
+              Type a prompt or click one of the quick preset buttons above to test tool calling & memory recall.
             </p>
           </div>
         )}

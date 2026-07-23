@@ -7,12 +7,14 @@ using TypeSafeAgentRpc.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Secret key for PoC JWT validation (must match mock JWT generator in demo frontend)
 const string SecretKey = "TypeSafeAgentRpc_Super_Secret_Key_For_Demo_Purpose_2026";
 
-// ── 1. Services Configuration ─────────────────────────────────────────────
+// ── 1. Register Services ──────────────────────────────────────────────────
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<ToolRegistryService>();
+builder.Services.AddSingleton<AgentSessionManager>();
+builder.Services.AddSingleton<MeaiChatClientFactory>();
+
 builder.Services.AddSignalR();
 
 builder.Services.AddCors(options =>
@@ -27,10 +29,6 @@ builder.Services.AddCors(options =>
 });
 
 // ── 2. JWT Authentication with SignalR Query String Extractor ────────────
-// WebSockets spec forbids custom HTTP headers during connection handshake.
-// Therefore, SignalR sends tokens in the query string (`access_token=...`).
-// The OnMessageReceived event intercepts this and binds it to context.Token.
-
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -74,12 +72,12 @@ app.UseAuthorization();
 
 app.MapGet("/", () => Results.Ok(new
 {
-    Service = "TypeSafeAgentRpc Backend API",
+    Service = "TypeSafeAgentRpc Enterprise Backend API",
     Status = "Healthy",
     Hub = "/agent-hub"
 }));
 
 app.MapHub<AgentHub>("/agent-hub");
 
-Console.WriteLine("🚀 TypeSafeAgentRpc Backend running on http://localhost:5000");
+Console.WriteLine("🚀 TypeSafeAgentRpc Enterprise Backend running on http://localhost:5000");
 app.Run("http://localhost:5000");
