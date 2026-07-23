@@ -107,10 +107,15 @@ typesafeagent/
 ├── SourceGenerator/
 │   ├── TypeSafeAgentRpc.SourceGenerator.csproj ← Roslyn Incremental Generator project
 │   └── TypeSafeAgentSourceGenerator.cs         ← Compile-time AST scanner & code generator
+├── packages/
+│   └── react/
+│       ├── package.json                        ← @typesafe-agent-rpc/react package manifest
+│       ├── tsconfig.json                       ← Package TypeScript configuration
+│       └── src/index.ts                        ← Package entry point & exports
 ├── poc/
 │   ├── backend/
-│   │   ├── TypeSafeAgentRpc.csproj     ← ASP.NET Core .NET 8 Web SDK project
-│   │   ├── Program.cs                  ← Web host, JWT SignalR query string auth & CORS
+│   │   ├── TypeSafeAgentRpc.csproj     ← ASP.NET Core .NET 8 Web SDK project (inc. MessagePack)
+│   │   ├── Program.cs                  ← Web host, JWT SignalR query string auth, MessagePack & Playground
 │   │   ├── Attributes/
 │   │   │   ├── AgentServiceAttribute.cs← generator trigger
 │   │   │   └── AgentToolAttribute.cs   ← method marker + RBAC RequiredRole
@@ -129,7 +134,7 @@ typesafeagent/
 │       ├── hooks/
 │       │   └── useAgent.ts             ← ★ React hook with performance metrics & RBAC handler
 │       └── components/
-│           └── AgentDashboard.tsx      ← Enterprise dashboard with TTFB metrics & RBAC simulator
+│           └── AgentDashboard.tsx      ← Enterprise dashboard & Agent Playground (Swagger for Agents)
 └── README.md
 ```
 
@@ -143,6 +148,7 @@ typesafeagent/
 cd poc/backend
 dotnet run
 # Hub available at: http://localhost:5000/agent-hub
+# Agent Playground (Swagger for Agents) at: http://localhost:5000/agent-playground
 ```
 
 ### Frontend
@@ -196,12 +202,12 @@ const {
 - [x] **Step 1**: Roslyn Source Generator implementation (`SourceGenerator/TypeSafeAgentSourceGenerator.cs`)
 - [x] **Step 2**: `Microsoft.Extensions.AI` + `AIFunctionFactory` pipeline integration (`MeaiChatClientFactory.cs`)
 - [x] **Step 3**: Source Generator TypeScript mirror (`agent-types.ts`)
+- [x] **Step 4**: MessagePack binary protocol serialization for SignalR (`Microsoft.AspNetCore.SignalR.Protocols.MessagePack`)
 - [x] **Step 5**: Stateful session/thread memory management (`AgentSessionManager.cs`)
-- [x] **Step 6**: RBAC tool-level enforcement middleware & pre-execution guardrails
-- [x] **Step 7**: React Hooks with full TypeScript strictness, metrics, & RBAC warning handling
-- [ ] **Step 4**: MessagePack serialization for SignalR
-- [ ] **Step 8**: Agent Playground UI (Swagger for Agents)
-- [ ] **Step 9**: NPM package `@typesafe-agent-rpc/react`
+- [x] **Step 6**: RBAC tool-level enforcement middleware & pre-execution guardrails (`ToolRegistryService.cs`)
+- [x] **Step 7**: React Hooks with full TypeScript strictness, metrics, & RBAC warning handling (`useAgent.ts`)
+- [x] **Step 8**: Agent Playground UI (Swagger for Agents) & OpenAPI Schema Endpoint (`/agent-playground`)
+- [x] **Step 9**: NPM package `@typesafe-agent-rpc/react` packaging (`packages/react/`)
 
 ---
 

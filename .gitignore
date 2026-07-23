@@ -7,13 +7,18 @@ obj/
 .vs/
 .vscode/
 
-# Node / Next.js
+# Node / Next.js / TypeScript build artifacts
 node_modules/
 .next/
 out/
 build/
 dist/
 *.log
+*.d.ts
+!poc/frontend/next-env.d.ts
+*.js
+!poc/frontend/next.config.js
+!packages/react/src/**/*.ts
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

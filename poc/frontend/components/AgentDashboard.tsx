@@ -2,13 +2,14 @@
 
 // ─── AgentDashboard.tsx ───────────────────────────────────────────────────
 //
-// Enterprise Dashboard for TypeSafeAgentRpc
+// Enterprise Dashboard & Agent DevTools Playground for TypeSafeAgentRpc
 // Highlights:
 //   • End-to-End Type Safety (zero `any` casting, parseToolResult helper)
-//   • Real-Time Tool-Level RBAC Guardrail Interception
+//   • Tool-Level RBAC Guardrail Interception
 //   • Live Performance Metrics (TTFB, Tokens/sec, Latency)
+//   • Agent Playground (Swagger for Agents / Schema Inspector)
 //   • Multi-Turn Conversation Thread Memory
-//   • Raw Event Inspector for Deep SignalR Protocol Debugging
+//   • Raw SignalR Protocol Event Inspector
 
 import React, { useState } from "react";
 import { useAgent } from "../hooks/useAgent";
@@ -144,9 +145,39 @@ const CONNECTION_DOT: Record<ConnectionStatus, string> = {
   error:         "bg-rose-600 animate-pulse",
 };
 
+// ── Registered Tool Schemas for Agent Playground (Swagger for Agents) ──────
+const AGENT_PLAYGROUND_TOOLS = [
+  {
+    name: "GetUser",
+    description: "Retrieve full user details by their numeric ID. Returns null if not found.",
+    role: "Public (None)",
+    params: [{ name: "id", type: "number", required: true }],
+  },
+  {
+    name: "DeactivateUser",
+    description: "Deactivate a user account by ID. Must provide a business reason for audit logging.",
+    role: "Admin",
+    params: [
+      { name: "id", type: "number", required: true },
+      { name: "reason", type: "string", required: true },
+    ],
+  },
+  {
+    name: "CreateUser",
+    description: "Create a new user profile with name, email, and system role.",
+    role: "Admin",
+    params: [
+      { name: "name", type: "string", required: true },
+      { name: "email", type: "string", required: true },
+      { name: "role", type: "string", required: true },
+    ],
+  },
+];
+
 export default function AgentDashboard() {
   const [prompt, setPrompt] = useState("");
   const [userRole, setUserRole] = useState<"User" | "Admin">("User");
+  const [activeTab, setActiveTab] = useState<"console" | "playground">("console");
   const [threadId] = useState(() => "session-" + Math.floor(Math.random() * 10000));
 
   const {
@@ -198,7 +229,23 @@ export default function AgentDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            {/* View Tab Switcher */}
+            <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+              <button
+                onClick={() => setActiveTab("console")}
+                className={`px-3 py-1.5 rounded-lg transition ${activeTab === "console" ? "bg-violet-600 text-white" : "text-slate-400 hover:text-white"}`}
+              >
+                🖥️ Agent Console
+              </button>
+              <button
+                onClick={() => setActiveTab("playground")}
+                className={`px-3 py-1.5 rounded-lg transition ${activeTab === "playground" ? "bg-violet-600 text-white" : "text-slate-400 hover:text-white"}`}
+              >
+                🛠️ Agent Playground
+              </button>
+            </div>
+
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800">
               <span className={`w-2.5 h-2.5 rounded-full ${CONNECTION_DOT[connectionStatus]}`} />
               <span className="text-xs font-mono text-slate-300 capitalize">{connectionStatus}</span>
@@ -206,216 +253,264 @@ export default function AgentDashboard() {
           </div>
         </header>
 
-        {/* ── Performance Metrics Bar ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">TTFB</span>
-            <span className="text-sm font-mono font-bold text-cyan-400">
-              {metrics.ttfbMs !== null ? `${metrics.ttfbMs}ms` : "—"}
-            </span>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Total Tokens</span>
-            <span className="text-sm font-mono font-bold text-violet-400">
-              {totalTokens !== null ? totalTokens : "—"}
-            </span>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Tokens / Sec</span>
-            <span className="text-sm font-mono font-bold text-emerald-400">
-              {metrics.tokensPerSec !== null ? metrics.tokensPerSec : "—"}
-            </span>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Duration</span>
-            <span className="text-sm font-mono font-bold text-amber-400">
-              {metrics.totalDurationMs !== null ? `${metrics.totalDurationMs}ms` : "—"}
-            </span>
-          </div>
-        </div>
+        {/* ── Main Tab 1: Agent Console ── */}
+        {activeTab === "console" && (
+          <>
+            {/* Performance Metrics Bar */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">TTFB</span>
+                <span className="text-sm font-mono font-bold text-cyan-400">
+                  {metrics.ttfbMs !== null ? `${metrics.ttfbMs}ms` : "—"}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Total Tokens</span>
+                <span className="text-sm font-mono font-bold text-violet-400">
+                  {totalTokens !== null ? totalTokens : "—"}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Tokens / Sec</span>
+                <span className="text-sm font-mono font-bold text-emerald-400">
+                  {metrics.tokensPerSec !== null ? metrics.tokensPerSec : "—"}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-center">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Duration</span>
+                <span className="text-sm font-mono font-bold text-amber-400">
+                  {metrics.totalDurationMs !== null ? `${metrics.totalDurationMs}ms` : "—"}
+                </span>
+              </div>
+            </div>
 
-        {/* ── RBAC Security Testing Panel ── */}
-        <section className="p-4 rounded-xl bg-slate-900/80 border border-violet-900/40 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            {/* RBAC Role Simulator */}
+            <section className="p-4 rounded-xl bg-slate-900/80 border border-violet-900/40 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-violet-400 flex items-center gap-1">
+                    <span>🔐</span> Interactive RBAC Role Simulator
+                  </span>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Switch user identity to test backend tool guardrails in real-time.
+                  </p>
+                </div>
+
+                <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
+                  <button
+                    onClick={() => setUserRole("User")}
+                    className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                      userRole === "User"
+                        ? "bg-violet-600 text-white shadow-md shadow-violet-600/30"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    Standard User (Role: User)
+                  </button>
+                  <button
+                    onClick={() => setUserRole("Admin")}
+                    className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                      userRole === "Admin"
+                        ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    System Admin (Role: Admin)
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Quick Presets */}
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="text-slate-500 font-semibold self-center mr-1">Presets:</span>
+              <button
+                onClick={() => handleSend("Get user details for user 1")}
+                disabled={isStreaming}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white transition disabled:opacity-40"
+              >
+                👤 Get User 1
+              </button>
+              <button
+                onClick={() => handleSend("What is my name and role?")}
+                disabled={isStreaming}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-cyan-900/50 hover:border-cyan-700 text-cyan-200 transition disabled:opacity-40"
+              >
+                🧠 Multi-Turn Memory Recall
+              </button>
+              <button
+                onClick={() => handleSend("Deactivate user 1 account due to policy violation")}
+                disabled={isStreaming}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-900/50 hover:border-amber-700 text-amber-200 transition disabled:opacity-40"
+              >
+                🚫 Deactivate User 1 (Admin Only)
+              </button>
+              <button
+                onClick={() => handleSend("Create a new user named David Kim with email david@example.com")}
+                disabled={isStreaming}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-emerald-900/50 hover:border-emerald-700 text-emerald-200 transition disabled:opacity-40"
+              >
+                ➕ Create User (Admin Only)
+              </button>
+            </div>
+
+            {/* Input Bar */}
+            <div className="flex gap-3">
+              <input
+                id="prompt-input"
+                value={prompt}
+                onChange={e => setPrompt(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && !e.shiftKey && handleSend()}
+                disabled={isStreaming}
+                placeholder="Ask the agent... (e.g. 'Deactivate user 1' or 'What is my name?')"
+                className="flex-1 rounded-xl bg-slate-900 border border-slate-800 px-4 py-3.5 text-sm text-slate-100
+                           focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:opacity-40
+                           placeholder-slate-500 transition shadow-inner font-sans"
+              />
+              {isStreaming ? (
+                <button
+                  id="stop-btn"
+                  onClick={stop}
+                  className="px-5 py-3.5 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-300
+                             hover:bg-rose-600/30 transition text-sm font-semibold flex items-center gap-1.5 shadow-lg"
+                >
+                  <span>⏹</span> Stop
+                </button>
+              ) : (
+                <button
+                  id="send-btn"
+                  onClick={() => handleSend()}
+                  disabled={!prompt.trim()}
+                  className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 transition
+                             text-sm font-semibold text-white disabled:opacity-40 shadow-lg shadow-violet-600/20"
+                >
+                  Send ↵
+                </button>
+              )}
+              <button
+                id="reset-btn"
+                onClick={reset}
+                className="px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800
+                           hover:bg-slate-800 transition text-sm text-slate-400 hover:text-slate-200"
+                title="Clear Conversation"
+              >
+                ↺
+              </button>
+            </div>
+
+            {/* Active Tool Executions */}
+            {toolCallList.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      Active Tool Executions
+                    </span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono border border-slate-700">
+                      {toolCallList.length}
+                    </span>
+                  </div>
+                  {lastEventKind && (
+                    <span className="text-xs text-violet-400 font-mono">
+                      last: {lastEventKind}
+                    </span>
+                  )}
+                </div>
+                {toolCallList.map(call => (
+                  <ToolCallCard key={call.callId} call={call} />
+                ))}
+              </section>
+            )}
+
+            {/* Stream Text Output */}
+            {(currentStreamText || isStreaming) && (
+              <section className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-xl backdrop-blur-xl">
+                <div className="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-3">
+                  <span className="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
+                    <span>🤖</span> Agent Response Stream
+                  </span>
+                </div>
+                <p className="text-slate-200 text-sm leading-relaxed whitespace-pre-wrap font-sans">
+                  {currentStreamText}
+                  {isStreaming && (
+                    <span className="inline-block w-2 h-4 ml-1 bg-violet-400 animate-pulse rounded-sm align-middle" />
+                  )}
+                </p>
+              </section>
+            )}
+
+            {/* SignalR Event Inspector */}
+            {rawEventLogs.length > 0 && (
+              <details className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs">
+                <summary className="cursor-pointer text-slate-400 hover:text-slate-200 font-mono font-semibold flex items-center gap-2">
+                  <span>📡</span> Inspect Raw SignalR Protocol Event Stream ({rawEventLogs.length} events)
+                </summary>
+                <pre className="mt-3 p-3 bg-black/80 rounded-lg overflow-x-auto text-emerald-400 font-mono text-[11px] max-h-60">
+                  {JSON.stringify(rawEventLogs, null, 2)}
+                </pre>
+              </details>
+            )}
+          </>
+        )}
+
+        {/* ── Main Tab 2: Agent Playground (Swagger for Agents) ── */}
+        {activeTab === "playground" && (
+          <section className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-violet-400 flex items-center gap-1">
-                <span>🔐</span> Interactive RBAC Role Simulator
-              </span>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Switch user identity to test backend tool guardrails in real-time.
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                  <span>🛠️</span> Agent Playground (Swagger for Agents)
+                </h2>
+                <a
+                  href="http://localhost:5000/agent-playground"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-violet-400 hover:underline font-mono flex items-center gap-1"
+                >
+                  <span>🔗 GET /agent-playground API</span>
+                </a>
+              </div>
+              <p className="text-slate-400 text-xs mt-1">
+                Inspect registered C# tools, JSON Schemas, parameter specifications, and RBAC requirements.
               </p>
             </div>
 
-            <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
-              <button
-                onClick={() => setUserRole("User")}
-                className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  userRole === "User"
-                    ? "bg-violet-600 text-white shadow-md shadow-violet-600/30"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Standard User (Role: User)
-              </button>
-              <button
-                onClick={() => setUserRole("Admin")}
-                className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  userRole === "Admin"
-                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                System Admin (Role: Admin)
-              </button>
+            <div className="space-y-4">
+              {AGENT_PLAYGROUND_TOOLS.map(tool => (
+                <div key={tool.name} className="p-4 rounded-xl bg-black/50 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-violet-300 text-base">{tool.name}</span>
+                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
+                      tool.role === "Admin" ? "bg-amber-950/60 text-amber-300 border-amber-800" : "bg-emerald-950/60 text-emerald-300 border-emerald-800"
+                    }`}>
+                      Role: {tool.role}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 text-xs">{tool.description}</p>
+
+                  <div className="mt-3">
+                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                      Parameters Spec:
+                    </span>
+                    <div className="grid sm:grid-cols-2 gap-2 text-xs">
+                      {tool.params.map(p => (
+                        <div key={p.name} className="p-2 bg-slate-900 rounded border border-slate-800 flex justify-between font-mono">
+                          <span className="text-cyan-300">{p.name}: <span className="text-slate-400">{p.type}</span></span>
+                          <span className="text-slate-500 text-[11px]">{p.required ? "required" : "optional"}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-        </section>
-
-        {/* ── Quick Presets ── */}
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="text-slate-500 font-semibold self-center mr-1">Presets:</span>
-          <button
-            onClick={() => handleSend("Get user details for user 1")}
-            disabled={isStreaming}
-            className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white transition disabled:opacity-40"
-          >
-            👤 Get User 1
-          </button>
-          <button
-            onClick={() => handleSend("What is my name and role?")}
-            disabled={isStreaming}
-            className="px-3 py-1.5 rounded-lg bg-slate-900 border border-cyan-900/50 hover:border-cyan-700 text-cyan-200 transition disabled:opacity-40"
-          >
-            🧠 Multi-Turn Memory Recall
-          </button>
-          <button
-            onClick={() => handleSend("Deactivate user 1 account due to policy violation")}
-            disabled={isStreaming}
-            className="px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-900/50 hover:border-amber-700 text-amber-200 transition disabled:opacity-40"
-          >
-            🚫 Deactivate User 1 (Admin Only)
-          </button>
-          <button
-            onClick={() => handleSend("Create a new user named David Kim with email david@example.com")}
-            disabled={isStreaming}
-            className="px-3 py-1.5 rounded-lg bg-slate-900 border border-emerald-900/50 hover:border-emerald-700 text-emerald-200 transition disabled:opacity-40"
-          >
-            ➕ Create User (Admin Only)
-          </button>
-        </div>
-
-        {/* ── Input Bar ── */}
-        <div className="flex gap-3">
-          <input
-            id="prompt-input"
-            value={prompt}
-            onChange={e => setPrompt(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && !e.shiftKey && handleSend()}
-            disabled={isStreaming}
-            placeholder="Ask the agent... (e.g. 'Deactivate user 1' or 'What is my name?')"
-            className="flex-1 rounded-xl bg-slate-900 border border-slate-800 px-4 py-3.5 text-sm text-slate-100
-                       focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:opacity-40
-                       placeholder-slate-500 transition shadow-inner font-sans"
-          />
-          {isStreaming ? (
-            <button
-              id="stop-btn"
-              onClick={stop}
-              className="px-5 py-3.5 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-300
-                         hover:bg-rose-600/30 transition text-sm font-semibold flex items-center gap-1.5 shadow-lg"
-            >
-              <span>⏹</span> Stop
-            </button>
-          ) : (
-            <button
-              id="send-btn"
-              onClick={() => handleSend()}
-              disabled={!prompt.trim()}
-              className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 transition
-                         text-sm font-semibold text-white disabled:opacity-40 shadow-lg shadow-violet-600/20"
-            >
-              Send ↵
-            </button>
-          )}
-          <button
-            id="reset-btn"
-            onClick={reset}
-            className="px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800
-                       hover:bg-slate-800 transition text-sm text-slate-400 hover:text-slate-200"
-            title="Clear Conversation"
-          >
-            ↺
-          </button>
-        </div>
-
-        {/* ── Active Tool Executions ── */}
-        {toolCallList.length > 0 && (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-widest text-slate-400">
-                  Active Tool Executions
-                </span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono border border-slate-700">
-                  {toolCallList.length}
-                </span>
-              </div>
-              {lastEventKind && (
-                <span className="text-xs text-violet-400 font-mono">
-                  last: {lastEventKind}
-                </span>
-              )}
-            </div>
-            {toolCallList.map(call => (
-              <ToolCallCard key={call.callId} call={call} />
-            ))}
           </section>
-        )}
-
-        {/* ── Stream Text Output ── */}
-        {(currentStreamText || isStreaming) && (
-          <section className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-xl backdrop-blur-xl">
-            <div className="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-3">
-              <span className="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
-                <span>🤖</span> Agent Response Stream
-              </span>
-            </div>
-            <p className="text-slate-200 text-sm leading-relaxed whitespace-pre-wrap font-sans">
-              {currentStreamText}
-              {isStreaming && (
-                <span className="inline-block w-2 h-4 ml-1 bg-violet-400 animate-pulse rounded-sm align-middle" />
-              )}
-            </p>
-          </section>
-        )}
-
-        {/* ── SignalR Raw Protocol Event Inspector ── */}
-        {rawEventLogs.length > 0 && (
-          <details className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs">
-            <summary className="cursor-pointer text-slate-400 hover:text-slate-200 font-mono font-semibold flex items-center gap-2">
-              <span>📡</span> Inspect Raw SignalR Protocol Event Stream ({rawEventLogs.length} events)
-            </summary>
-            <pre className="mt-3 p-3 bg-black/80 rounded-lg overflow-x-auto text-emerald-400 font-mono text-[11px] max-h-60">
-              {JSON.stringify(rawEventLogs, null, 2)}
-            </pre>
-          </details>
         )}
 
         {/* ── System Error ── */}
         {error && (
           <div className="rounded-xl bg-rose-950/60 border border-rose-800 p-4 text-rose-200 text-sm flex items-center gap-2 shadow-lg">
             <span>⚠️</span> <span>{error}</span>
-          </div>
-        )}
-
-        {/* ── Empty State ── */}
-        {!currentStreamText && toolCallList.length === 0 && !error && (
-          <div className="text-center py-16 text-slate-500 rounded-2xl border border-dashed border-slate-800 bg-slate-900/30">
-            <div className="text-5xl mb-3">🤖</div>
-            <p className="text-sm font-medium text-slate-400">Agent is ready for multi-turn commands.</p>
-            <p className="text-xs mt-1 text-slate-600">
-              Type a prompt or click one of the quick preset buttons above to test tool calling & memory recall.
-            </p>
           </div>
         )}
 

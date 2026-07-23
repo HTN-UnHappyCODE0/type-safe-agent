@@ -9,13 +9,15 @@ var builder = WebApplication.CreateBuilder(args);
 
 const string SecretKey = "TypeSafeAgentRpc_Super_Secret_Key_For_Demo_Purpose_2026";
 
-// ── 1. Register Services ──────────────────────────────────────────────────
+// ── 1. Register Services & Protocols ─────────────────────────────────────
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<ToolRegistryService>();
 builder.Services.AddSingleton<AgentSessionManager>();
 builder.Services.AddSingleton<MeaiChatClientFactory>();
 
-builder.Services.AddSignalR();
+// SignalR with MessagePack binary serialization protocol + JSON protocol fallback
+builder.Services.AddSignalR()
+    .AddMessagePackProtocol();
 
 builder.Services.AddCors(options =>
 {
@@ -74,10 +76,37 @@ app.MapGet("/", () => Results.Ok(new
 {
     Service = "TypeSafeAgentRpc Enterprise Backend API",
     Status = "Healthy",
-    Hub = "/agent-hub"
+    Hub = "/agent-hub",
+    Playground = "/agent-playground"
 }));
+
+// ── 4. Agent Playground Endpoint (Swagger for Agents) ─────────────────────
+app.MapGet("/agent-playground", (ToolRegistryService registry) =>
+{
+    var tools = registry.GetAllTools().Values.Select(t => new
+    {
+        ToolName = t.ToolName,
+        Description = t.Description,
+        RequiredRole = string.IsNullOrEmpty(t.RequiredRole) ? "Public (None)" : t.RequiredRole,
+        Parameters = t.Parameters.Select(p => new
+        {
+            Name = p.Name,
+            Type = p.ParameterType.Name,
+            IsOptional = p.HasDefaultValue
+        })
+    });
+
+    return Results.Ok(new
+    {
+        Title = "TypeSafeAgentRpc Agent Playground",
+        Version = "1.0.0",
+        RegisteredToolsCount = registry.GetAllTools().Count,
+        Tools = tools
+    });
+});
 
 app.MapHub<AgentHub>("/agent-hub");
 
 Console.WriteLine("🚀 TypeSafeAgentRpc Enterprise Backend running on http://localhost:5000");
+Console.WriteLine("🛠️ Agent Playground (Swagger for Agents) available at http://localhost:5000/agent-playground");
 app.Run("http://localhost:5000");
