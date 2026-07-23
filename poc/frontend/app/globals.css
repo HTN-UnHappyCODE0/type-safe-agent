@@ -1,0 +1,27 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+html, body {
+  height: 100%;
+  font-family: var(--font-sans);
+  background: #020617; /* slate-950 */
+  color: #f8fafc;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tailwind-compatible utility classes used by the dashboard */
+.bg-gradient-to-br { background-image: linear-gradient(to bottom right, var(--tw-gradient-stops)); }
+.from-slate-950 { --tw-gradient-from: #020617; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, transparent); }
+.via-slate-900  { --tw-gradient-stops: var(--tw-gradient-from), #0f172a, var(--tw-gradient-to, transparent); }
+.to-slate-950   { --tw-gradient-to: #020617; }
+
+/* Tailwind CDN for the rest — in production, configure Tailwind CLI */
