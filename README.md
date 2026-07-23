@@ -135,6 +135,8 @@ typesafeagent/
 │       │   └── useAgent.ts             ← ★ React hook with performance metrics & RBAC handler
 │       └── components/
 │           └── AgentDashboard.tsx      ← Enterprise dashboard & Agent Playground (Swagger for Agents)
+├── AGENTS.md                                   ← Agent instructions & repository guidelines
+├── Real-World Type-Safe Agent RPC Upgrade.md    ← Technical architecture specification report
 └── README.md
 ```
 
