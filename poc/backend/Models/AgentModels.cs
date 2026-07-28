@@ -44,7 +44,8 @@ public enum AgentEventKind
     ToolCallFailed,     // tool threw an exception
     StreamCompleted,    // full turn is done
     Error,              // system-level error
-    SecurityWarning     // RBAC security guardrail interception
+    SecurityWarning,    // RBAC security guardrail interception
+    ToolCallRequiresConfirmation // Human-in-the-Loop approval required
 }
 
 public record AgentEvent(AgentEventKind Kind)
@@ -86,4 +87,11 @@ public record AgentEvent(AgentEventKind Kind)
         string RequiredRole,
         string Reason
     ) : AgentEvent(AgentEventKind.SecurityWarning);
+
+    public sealed record ToolCallRequiresConfirmation(
+        string CallId,
+        string ToolName,
+        string ArgsJson,
+        string Reason
+    ) : AgentEvent(AgentEventKind.ToolCallRequiresConfirmation);
 }

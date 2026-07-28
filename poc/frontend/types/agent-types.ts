@@ -87,7 +87,8 @@ export type AgentEventKind =
   | "ToolCallFailed"
   | "StreamCompleted"
   | "Error"
-  | "SecurityWarning";
+  | "SecurityWarning"
+  | "ToolCallRequiresConfirmation";
 
 export interface TextChunkEvent {
   readonly kind: "TextChunk";
@@ -136,6 +137,14 @@ export interface SecurityWarningEvent {
   readonly reason: string;
 }
 
+export interface ToolCallRequiresConfirmationEvent {
+  readonly kind: "ToolCallRequiresConfirmation";
+  readonly callId: string;
+  readonly toolName: ToolName;
+  readonly argsJson: string;
+  readonly reason: string;
+}
+
 export type AgentEvent =
   | TextChunkEvent
   | ToolCallStartedEvent
@@ -143,7 +152,8 @@ export type AgentEvent =
   | ToolCallFailedEvent
   | StreamCompletedEvent
   | ErrorEvent
-  | SecurityWarningEvent;
+  | SecurityWarningEvent
+  | ToolCallRequiresConfirmationEvent;
 
 // ────────────────────────────────────────────────────────────
 // § 5. Type-Safe Result Parser
@@ -165,7 +175,8 @@ export type ActiveToolCallStatus =
   | "pending"
   | "completed"
   | "failed"
-  | "security_blocked";
+  | "security_blocked"
+  | "awaiting_confirmation";
 
 export interface ActiveToolCall {
   readonly callId: string;

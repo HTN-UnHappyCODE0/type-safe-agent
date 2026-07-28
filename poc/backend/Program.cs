@@ -105,6 +105,8 @@ app.MapGet("/agent-playground", (ToolRegistryService registry) =>
     });
 });
 
+app.MapGet("/agent-types.ts", () => Results.Content(TypeSafeAgentRpc.Generated.AgentTypeScriptMetadata.GeneratedTypeScript, "text/plain"));
+
 app.MapHub<AgentHub>("/agent-hub");
 
 Console.WriteLine("🚀 TypeSafeAgentRpc Enterprise Backend running on http://localhost:5000");

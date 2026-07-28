@@ -2,16 +2,16 @@
 //  @typesafe-agent-rpc/react — Package Export Index
 // ============================================================
 
-export { useAgent } from "../../../poc/frontend/hooks/useAgent";
+export { useAgent } from "./useAgent";
 export type {
   UseAgentOptions,
   UseAgentReturn,
   AgentHookState,
   ConnectionStatus,
   StreamMetricsState,
-} from "../../../poc/frontend/hooks/useAgent";
+} from "./useAgent";
 
-export { parseToolResult } from "../../../poc/frontend/types/agent-types";
+export { parseToolResult } from "./agent-types";
 export type {
   UserDto,
   DeactivationResultDto,
@@ -30,6 +30,7 @@ export type {
   StreamCompletedEvent,
   ErrorEvent,
   SecurityWarningEvent,
+  ToolCallRequiresConfirmationEvent,
   ActiveToolCallStatus,
   ActiveToolCall,
-} from "../../../poc/frontend/types/agent-types";
+} from "./agent-types";

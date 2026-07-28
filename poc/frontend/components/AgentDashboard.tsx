@@ -35,10 +35,11 @@ interface ToolCallCardProps {
 }
 
 const STATUS_COLORS: Record<ActiveToolCall["status"], string> = {
-  pending:          "bg-amber-500/10 text-amber-300 border-amber-500/30",
-  completed:        "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
-  failed:           "bg-rose-500/10 text-rose-300 border-rose-500/30",
-  security_blocked: "bg-orange-500/20 text-orange-200 border-orange-500/40 shadow-lg shadow-orange-950/40",
+  pending:               "bg-amber-500/10 text-amber-300 border-amber-500/30",
+  completed:             "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
+  failed:                "bg-rose-500/10 text-rose-300 border-rose-500/30",
+  security_blocked:      "bg-orange-500/20 text-orange-200 border-orange-500/40 shadow-lg shadow-orange-950/40",
+  awaiting_confirmation: "bg-blue-500/20 text-blue-200 border-blue-500/40 shadow-lg shadow-blue-950/40",
 };
 
 function ToolCallCard({ call }: ToolCallCardProps) {
@@ -86,9 +87,10 @@ function ToolCallCard({ call }: ToolCallCardProps) {
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <span className="text-lg">
-            {call.status === "pending"          ? "⚙️" :
-             call.status === "completed"        ? "✅" :
-             call.status === "security_blocked" ? "🛡️" : "❌"}
+            {call.status === "pending"               ? "⚙️" :
+             call.status === "completed"             ? "✅" :
+             call.status === "security_blocked"      ? "🛡️" :
+             call.status === "awaiting_confirmation" ? "🙋" : "❌"}
           </span>
           <span className="font-mono font-bold text-sm text-white">{call.toolName}</span>
         </div>
@@ -97,9 +99,10 @@ function ToolCallCard({ call }: ToolCallCardProps) {
             <span className="text-xs font-mono opacity-60">{call.durationMs}ms</span>
           )}
           <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border capitalize tracking-wider ${
-            call.status === "security_blocked" ? "bg-orange-500/30 text-orange-200 border-orange-400/50 animate-pulse" : "bg-black/30 border-current"
+            call.status === "security_blocked" ? "bg-orange-500/30 text-orange-200 border-orange-400/50 animate-pulse" :
+            call.status === "awaiting_confirmation" ? "bg-blue-500/30 text-blue-200 border-blue-400/50 animate-pulse" : "bg-black/30 border-current"
           }`}>
-            {call.status === "security_blocked" ? "RBAC Blocked" : call.status}
+            {call.status === "security_blocked" ? "RBAC Blocked" : call.status === "awaiting_confirmation" ? "Awaiting Approval" : call.status}
           </span>
         </div>
       </div>
@@ -111,6 +114,15 @@ function ToolCallCard({ call }: ToolCallCardProps) {
           </div>
           <p>{call.errorMessage}</p>
           <p className="text-[11px] opacity-80">Required Role: <code className="bg-orange-900/60 px-1 py-0.5 rounded text-orange-100 font-mono">{call.requiredRole}</code></p>
+        </div>
+      )}
+
+      {call.status === "awaiting_confirmation" && (
+        <div className="mt-2 p-3 bg-blue-950/60 border border-blue-500/50 rounded-lg text-xs text-blue-200 space-y-1">
+          <div className="font-semibold flex items-center gap-1.5 text-blue-300">
+            <span>🙋 Human-in-the-Loop Confirmation Required</span>
+          </div>
+          <p>{call.errorMessage ?? "This action requires manual confirmation before execution."}</p>
         </div>
       )}
 

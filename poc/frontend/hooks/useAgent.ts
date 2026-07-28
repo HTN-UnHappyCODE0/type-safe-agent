@@ -142,6 +142,17 @@ function applyEvent(
       return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind, rawEventLogs: rawLogs };
     }
 
+    case "ToolCallRequiresConfirmation": {
+      toolCalls.set(event.callId, {
+        callId:       event.callId,
+        toolName:     event.toolName,
+        argsJson:     event.argsJson,
+        status:       "awaiting_confirmation",
+        errorMessage: event.reason,
+      });
+      return { ...prev, activeToolCalls: toolCalls, lastEventKind: event.kind, rawEventLogs: rawLogs };
+    }
+
     case "StreamCompleted": {
       const totalDurationMs = event.totalDurationMs;
       const tokensPerSec = totalDurationMs > 0
